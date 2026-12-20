@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>차량용 PFD 계기판</title>
+<meta name="claude:search" content="Aircraft-style glass cockpit dashboard for a car on a phone. Shows GPS speed and altitude tapes, an artificial horizon, heading, vertical speed, G-load, and engine gauges such as RPM and coolant temperature. It has a demo mode and a sensor mode, and can read OBD-II over Bluetooth. Also known as PFD, EICAS or HUD.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:"Roboto Condensed","Arial Narrow",Arial,sans-serif;overflow:hidden;touch-action:manipulation}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#pfd{flex:1;min-height:0;width:100%;display:block}
+#bar{display:flex;gap:6px;padding:6px 8px;background:#0b0b0b;border-top:1px solid #222}
+#bar button{flex:1;background:#1a1d24;color:#9fd0ff;border:1px solid #2c3340;border-radius:8px;padding:10px 2px;font:600 13px/1 inherit;font-family:inherit}
+#bar button:active{background:#2a3140}
+#toast{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 40px);background:rgba(255,160,0,.92);color:#000;font-weight:700;font-size:14px;padding:8px 12px;border-radius:8px;display:none;z-index:5}
+#start{position:absolute;inset:0;background:rgba(0,0,0,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;z-index:10}
+#start h1{margin:0;font-size:30px;letter-spacing:2px;color:#3cff3c}
+#start p{margin:0;max-width:420px;color:#aab;font-size:14px;line-height:1.5}
+#start button{width:min(360px,90%);padding:16px;font:700 18px/1 inherit;font-family:inherit;border-radius:12px;border:0}
+#bSensor{background:#1e90ff;color:#fff}
+#bDemo{background:#2a2f3a;color:#9fd0ff}
+</style>
+
+<div id="app">
+<svg id="pfd" viewBox="0 0 640 1180" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" font-family="Roboto Condensed, Arial Narrow, Arial, sans-serif" font-weight="700">
+<defs>
+  <clipPath id="cBall"><circle r="150"/></clipPath>
+  <clipPath id="cSpd"><rect width="85" height="440"/></clipPath>
+  <clipPath id="cAlt"><rect width="80" height="440"/></clipPath>
+  <clipPath id="cHdg"><rect width="380" height="46"/></clipPath>
+</defs>
+<rect width="640" height="1180" fill="#000"/>
+
+<!-- status row -->
+<g font-size="19" text-anchor="middle">
+  <text id="stSpd" x="75" y="30" fill="#3cff3c">SPD GPS</text>
+  <text id="stAlt" x="190" y="30" fill="#3cff3c">ALT GPS</text>
+  <text id="stAtt" x="305" y="30" fill="#3cff3c">ATT REF</text>
+  <text id="stMode" x="425" y="30" fill="#1e90ff">---</text>
+  <text id="stObd" x="550" y="30" fill="#888">OBD ---</text>
+</g>
+
+<!-- speed tape -->
+<g transform="translate(10,80)">
+  <rect width="85" height="440" fill="#6f6fcf"/>
+  <g clip-path="url(#cSpd)"><g id="spdTicks" fill="#fff" font-size="22"></g></g>
+  <g transform="translate(0,220)">
+    <rect x="2" y="-25" width="70" height="50" fill="#000" stroke="#ffc400" stroke-width="3"/>
+    <polygon points="72,-11 85,0 72,11" fill="#ffc400"/>
+    <text id="spdVal" x="37" y="14" text-anchor="middle" font-size="40" fill="#3cff3c">---</text>
+  </g>
+</g>
+<text id="spdMax" x="52" y="68" text-anchor="middle" font-size="18" fill="#7fc8ff">MAX 0</text>
+<text x="52" y="548" text-anchor="middle" font-size="20" fill="#9fb4ff">km/h</text>
+
+<!-- attitude -->
+<g transform="translate(320,300)">
+  <g clip-path="url(#cBall)">
+    <g id="horizon">
+      <rect x="-600" y="-1000" width="1200" height="1000" fill="#1e8cff"/>
+      <rect x="-600" y="0" width="1200" height="1000" fill="#d9531f"/>
+      <line x1="-600" x2="600" y1="0" y2="0" stroke="#fff" stroke-width="3"/>
+      <g id="ladder" stroke="#fff" stroke-width="3" fill="#fff" font-size="22"></g>
+    </g>
+  </g>
+  <circle r="150" fill="none" stroke="#fff" stroke-width="2"/>
+  <g id="rollTicks" stroke="#fff" stroke-width="3"></g>
+  <polygon points="0,-163 -10,-182 10,-182" fill="#ffc400"/>
+  <!-- fixed aircraft symbol -->
+  <g fill="none" stroke-linejoin="miter">
+    <polyline points="-125,0 -50,0 -50,16" stroke="#000" stroke-width="12"/>
+    <polyline points="125,0 50,0 50,16" stroke="#000" stroke-width="12"/>
+    <polyline points="-125,0 -50,0 -50,16" stroke="#ffc400" stroke-width="5"/>
+    <polyline points="125,0 50,0 50,16" stroke="#ffc400" stroke-width="5"/>
+    <rect x="-6" y="-6" width="12" height="12" stroke="#ffc400" stroke-width="3"/>
+  </g>
+</g>
+
+<!-- altitude tape -->
+<text x="545" y="68" text-anchor="middle" font-size="22" fill="#fff">ALT</text>
+<g transform="translate(505,80)">
+  <rect width="80" height="440" fill="#6f6fcf"/>
+  <g clip-path="url(#cAlt)"><g id="altTicks" fill="#fff" font-size="22"></g></g>
+  <g transform="translate(0,220)">
+    <rect x="14" y="-25" width="64" height="50" fill="#000" stroke="#ffc400" stroke-width="3"/>
+    <polygon points="14,-11 1,0 14,11" fill="#ffc400"/>
+    <text id="altVal" x="46" y="14" text-anchor="middle" font-size="36" fill="#3cff3c">---</text>
+  </g>
+</g>
+<text x="545" y="548" text-anchor="middle" font-size="20" fill="#9fb4ff">m</text>
+
+<!-- vertical speed -->
+<text x="613" y="68" text-anchor="middle" font-size="18" fill="#9fb4ff">m/s</text>
+<g transform="translate(595,80)">
+  <rect width="38" height="440" fill="#6f6fcf"/>
+  <g id="vsScale" stroke="#fff" stroke-width="2" fill="#fff" font-size="15"></g>
+  <polyline id="vsNeedle" points="2,220 36,220" fill="none" stroke="#3cff3c" stroke-width="4"/>
+</g>
+<text id="vsVal" x="613" y="548" text-anchor="middle" font-size="22" fill="#3cff3c">0.0</text>
+
+<!-- heading -->
+<text x="62" y="610" text-anchor="middle" font-size="20" fill="#9fb4ff">ROLL</text>
+<text id="rollVal" x="62" y="646" text-anchor="middle" font-size="32" fill="#fff">+0°</text>
+<text x="578" y="610" text-anchor="middle" font-size="20" fill="#9fb4ff">PITCH</text>
+<text id="pitchVal" x="578" y="646" text-anchor="middle" font-size="32" fill="#fff">+0°</text>
+<g transform="translate(130,590)">
+  <rect width="380" height="46" fill="#6f6fcf"/>
+  <g clip-path="url(#cHdg)"><g id="hdgTicks" stroke="#fff" stroke-width="2" fill="#fff" font-size="22"></g></g>
+  <line x1="190" x2="190" y1="-30" y2="4" stroke="#ffc400" stroke-width="4"/>
+  <rect x="140" y="2" width="100" height="42" fill="#000" stroke="#ffc400" stroke-width="3"/>
+  <text id="hdgVal" x="190" y="34" text-anchor="middle" font-size="32" fill="#3cff3c">---</text>
+</g>
+<line x1="20" x2="620" y1="668" y2="668" stroke="#333" stroke-width="2"/>
+
+<!-- engine gauges -->
+<g id="gRpm"></g>
+<g id="gCool"></g>
+
+<!-- digital cells -->
+<g text-anchor="middle">
+  <text x="100" y="905" font-size="18" fill="#7fc8ff">THR %</text>
+  <text id="cThr" x="100" y="945" font-size="36" fill="#3cff3c">---</text>
+  <text x="260" y="905" font-size="18" fill="#7fc8ff">LOAD %</text>
+  <text id="cLoad" x="260" y="945" font-size="36" fill="#3cff3c">---</text>
+  <text x="420" y="905" font-size="18" fill="#7fc8ff">FUEL L/h</text>
+  <text id="cFuel" x="420" y="945" font-size="36" fill="#3cff3c">---</text>
+  <text x="580" y="905" font-size="18" fill="#7fc8ff">BATT V</text>
+  <text id="cVolt" x="580" y="945" font-size="36" fill="#3cff3c">---</text>
+</g>
+
+<!-- annunciators -->
+<g id="ann" font-size="17" text-anchor="middle"></g>
+
+<!-- G load -->
+<g font-family="Courier New, Consolas, monospace" font-weight="700">
+  <text x="20" y="1042" font-size="24" fill="#3cff3c" text-decoration="underline">G LOAD</text>
+  <g font-size="28" fill="#3cff3c">
+    <text x="20" y="1076">LONG</text><text id="gLong" x="340" y="1076" text-anchor="end">+0.00G</text>
+    <text x="20" y="1108">LAT</text><text id="gLat" x="340" y="1108" text-anchor="end">+0.00G</text>
+    <text x="20" y="1140">VERT</text><text id="gVert" x="340" y="1140" text-anchor="end">1.00G</text>
+    <text x="20" y="1172">MAX</text><text id="gMax" x="340" y="1172" text-anchor="end">0.00G</text>
+  </g>
+</g>
+<g transform="translate(500,1102)">
+  <circle r="66" fill="#06140a" stroke="#3cff3c" stroke-width="2"/>
+  <circle r="33" fill="none" stroke="#1d6b2a" stroke-width="1.5"/>
+  <line x1="-66" x2="66" y1="0" y2="0" stroke="#1d6b2a" stroke-width="1.5"/>
+  <line y1="-66" y2="66" x1="0" x2="0" stroke="#1d6b2a" stroke-width="1.5"/>
+  <circle id="gDot" r="9" fill="#3cff3c"/>
+  <text y="88" text-anchor="middle" font-size="16" fill="#7fc8ff" font-family="Arial">1G RING</text>
+</g>
+</svg>
+
+<div id="bar">
+  <button id="bCal">영점 CAL</button>
+  <button id="bGrst">G 리셋</button>
+  <button id="bObd">OBD</button>
+  <button id="bFull">전체화면</button>
+  <button id="bMode">모드</button>
+</div>
+<div id="toast"></div>
+
+<div id="start">
+  <h1>VEHICLE PFD</h1>
+  <p>속도·고도·자세·방위·G·엔진 계기를 항공기 스타일로 표시합니다. 폰을 화면이 운전자 쪽을 향하도록 거치대에 <b>세로로 고정</b>하고, 정차 상태에서 시작하세요. 시작 후 약 1초간 영점을 잡습니다.</p>
+  <button id="bSensor">센서 모드 시작 (GPS·가속도)</button>
+  <button id="bDemo">데모 모드</button>
+  <p id="msg" style="color:#ffb347"></p>
+</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var G0=9.81, D2R=Math.PI/180, R2D=180/Math.PI;
+var IOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+
+/* ---------- state ---------- */
+var S={mode:'idle',spd:null,alt:null,vs:0,hdg:null,roll:0,pitch:0,gl:0,gt:0,gv:1,gmax:0,
+  rpm:null,cool:null,thr:null,load:null,fuel:null,volt:null,mil:false,
+  gpsT:0,imuT:0,obdOK:false,maxSpd:0};
+var Dsp={spd:0,alt:0,vs:0,roll:0,pitch:0,gl:0,gt:0,gv:1,rpm:0,cool:0};
+
+/* ---------- static SVG building ---------- */
+function ptOn(cx,cy,r,deg){var t=deg*D2R;return [cx+r*Math.sin(t),cy-r*Math.cos(t)]}
+function arcPath(cx,cy,r,a0,a1){var p0=ptOn(cx,cy,r,a0),p1=ptOn(cx,cy,r,a1);var large=(a1-a0)>180?1:0;
+  return 'M'+p0[0].toFixed(1)+' '+p0[1].toFixed(1)+'A'+r+' '+r+' 0 '+large+' 1 '+p1[0].toFixed(1)+' '+p1[1].toFixed(1)}
+
+// pitch ladder
+(function(){var s='';
+  for(var p=-40;p<=40;p+=5){ if(p===0) continue; var y=-p*6, big=(p%10===0), w=big?46:22;
+    s+='<line x1="'+(-w)+'" x2="'+w+'" y1="'+y+'" y2="'+y+'" />';
+    if(big){s+='<text x="'+(w+8)+'" y="'+(y+8)+'" stroke="none">'+Math.abs(p)+'</text><text x="'+(-w-8)+'" y="'+(y+8)+'" text-anchor="end" stroke="none">'+Math.abs(p)+'</text>';}
+  }
+  $('ladder').innerHTML=s;
+  var t='';
+  [-60,-45,-30,-20,-10,0,10,20,30,45,60].forEach(function(a){
+    var big=(a%30===0)||Math.abs(a)===45, r1=150, r2=big?172:162;
+    var p1=ptOn(0,0,r1,a),p2=ptOn(0,0,r2,a);
+    t+='<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'"/>';
+  });
+  $('rollTicks').innerHTML=t;
+  // vs scale (center y=220, 30px per m/s)
+  var v='';
+  [-6,-4,-2,-1,0,1,2,4,6].forEach(function(m){var y=220-m*30;
+    v+='<line x1="0" x2="'+(m===0?14:9)+'" y1="'+y+'" y2="'+y+'"/>';
+    if(m!==0&&Math.abs(m)!==1) v+='<text x="12" y="'+(y+5)+'" stroke="none">'+Math.abs(m)+'</text>';});
+  $('vsScale').innerHTML=v;
+})();
+
+// annunciators
+var ANN=[['CHK ENG','#ffb000'],['TEMP HI','#ff3b30'],['RPM HI','#ff3b30'],['LOW BATT','#ffb000'],['GPS LOST','#ffb000']];
+(function(){var s='';ANN.forEach(function(a,i){var x=15+i*124;
+  s+='<rect id="an'+i+'r" x="'+x+'" y="965" width="116" height="36" rx="6" fill="#111" stroke="#333" stroke-width="2"/>'+
+     '<text id="an'+i+'t" x="'+(x+58)+'" y="990" fill="#444">'+a[0]+'</text>';});
+  $('ann').innerHTML=s;})();
+
+// engine gauges
+function makeGauge(gid,cx,cy,r,min,max,step,red,title,lblDiv){
+  var s='<text x="'+cx+'" y="'+(cy-r-14)+'" text-anchor="middle" font-size="22" fill="#7fc8ff">'+title+'</text>';
+  s+='<path d="'+arcPath(cx,cy,r,-135,135)+'" fill="none" stroke="#e8e8e8" stroke-width="4"/>';
+  if(red!=null){var a=-135+270*(red-min)/(max-min);s+='<path d="'+arcPath(cx,cy,r,a,135)+'" fill="none" stroke="#ff3b30" stroke-width="8"/>';}
+  for(var v=min;v<=max+1e-6;v+=step){var ang=-135+270*(v-min)/(max-min);
+    var p1=ptOn(cx,cy,r,ang),p2=ptOn(cx,cy,r-14,ang),p3=ptOn(cx,cy,r-30,ang);
+    s+='<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'" stroke="#fff" stroke-width="3"/>';
+    s+='<text x="'+p3[0].toFixed(1)+'" y="'+(p3[1]+6).toFixed(1)+'" text-anchor="middle" font-size="17" fill="#fff">'+Math.round(v/lblDiv)+'</text>';}
+  s+='<line id="'+gid+'N" x1="'+cx+'" y1="'+cy+'" x2="'+cx+'" y2="'+(cy-r+16)+'" stroke="#3cff3c" stroke-width="5" stroke-linecap="round" transform="rotate(-135 '+cx+' '+cy+')"/>';
+  s+='<circle cx="'+cx+'" cy="'+cy+'" r="8" fill="#3cff3c"/>';
+  s+='<rect x="'+(cx-52)+'" y="'+(cy+36)+'" width="104" height="42" fill="#000" stroke="#6f6fcf" stroke-width="3"/>';
+  s+='<text id="'+gid+'V" x="'+cx+'" y="'+(cy+68)+'" text-anchor="middle" font-size="32" fill="#3cff3c">---</text>';
+  $(gid).innerHTML=s;
+  return {n:$(gid+'N'),v:$(gid+'V'),cx:cx,cy:cy,min:min,max:max};
+}
+var gRpm=makeGauge('gRpm',165,790,88,0,8000,1000,6500,'RPM ×1000',1000);
+var gCool=makeGauge('gCool',475,790,88,40,130,10,110,'COOLANT °C',1);
+function setGauge(g,val,txt){
+  var v=(val==null)?g.min:Math.max(g.min,Math.min(g.max,val));
+  var ang=-135+270*(v-g.min)/(g.max-g.min);
+  g.n.setAttribute('transform','rotate('+ang.toFixed(1)+' '+g.cx+' '+g.cy+')');
+  g.v.textContent=txt;
+}
+
+/* ---------- dynamic tapes ---------- */
+function drawSpd(v){var s='',c=220,ppu=3,vis=76;
+  var lo=Math.floor((v-vis)/5)*5, hi=Math.ceil((v+vis)/5)*5;
+  for(var n=Math.max(0,lo);n<=hi;n+=5){var y=c-(n-v)*ppu; if(y<-12||y>452)continue;
+    var major=(n%10===0);
+    s+='<line x1="'+(major?52:68)+'" x2="85" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#fff" stroke-width="2"/>';
+    if(n%20===0) s+='<text x="44" y="'+(y+7).toFixed(1)+'" text-anchor="end">'+n+'</text>';}
+  $('spdTicks').innerHTML=s;}
+function drawAlt(v){var s='',c=220,ppu=1,vis=230;
+  var lo=Math.floor((v-vis)/10)*10, hi=Math.ceil((v+vis)/10)*10;
+  for(var n=lo;n<=hi;n+=10){var y=c-(n-v)*ppu; if(y<-12||y>452)continue;
+    var major=(n%50===0);
+    s+='<line x1="0" x2="'+(major?30:15)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#fff" stroke-width="2"/>';
+    if(major) s+='<text x="36" y="'+(y+7).toFixed(1)+'">'+n+'</text>';}
+  $('altTicks').innerHTML=s;}
+function drawHdg(h){var s='',c=190,ppd=4;
+  var d0=Math.floor((h-50)/5)*5;
+  for(var d=d0;d<=h+50;d+=5){var x=c+(d-h)*ppd; var dd=((d%360)+360)%360; var major=(dd%10===0);
+    s+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="0" y2="'+(major?16:9)+'"/>';
+    if(major) s+='<text x="'+x.toFixed(1)+'" y="40" text-anchor="middle" stroke="none">'+(dd/10)+'</text>';}
+  $('hdgTicks').innerHTML=s;}
+
+function sgn(v,d){var s=v.toFixed(d);return (v>=0?'+':'')+s}
+
+/* ---------- render ---------- */
+function lp(cur,tgt,k){return cur+(tgt-cur)*k}
+function render(){
+  var now=performance.now();
+  var gpsOK=(S.mode==='demo')||(now-S.gpsT<5000);
+  var imuOK=(S.mode==='demo')||(now-S.imuT<1500);
+
+  if(S.spd!=null){Dsp.spd=lp(Dsp.spd,S.spd,0.25); if(S.spd>S.maxSpd)S.maxSpd=S.spd;}
+  if(S.alt!=null){Dsp.alt=(Dsp.alt===0&&S.mode!=='idle'&&!Dsp._a)?S.alt:lp(Dsp.alt,S.alt,0.25);Dsp._a=true;}
+  Dsp.vs=lp(Dsp.vs,S.vs,0.2);
+  Dsp.roll=lp(Dsp.roll,S.roll,0.3); Dsp.pitch=lp(Dsp.pitch,S.pitch,0.3);
+  Dsp.gl=lp(Dsp.gl,S.gl,0.3);Dsp.gt=lp(Dsp.gt,S.gt,0.3);Dsp.gv=lp(Dsp.gv,S.gv,0.3);
+  if(S.rpm!=null)Dsp.rpm=lp(Dsp.rpm,S.rpm,0.3);
+  if(S.cool!=null)Dsp.cool=lp(Dsp.cool,S.cool,0.2);
+
+  var spd=Math.max(0,Dsp.spd);
+  drawSpd(spd); $('spdVal').textContent=(S.spd==null)?'---':Math.round(spd);
+  $('spdMax').textContent='MAX '+Math.round(S.maxSpd);
+  if(S.alt!=null){drawAlt(Dsp.alt);$('altVal').textContent=Math.round(Dsp.alt);}else{drawAlt(0);$('altVal').textContent='---';}
+  var vs=Math.max(-6,Math.min(6,Dsp.vs));
+  $('vsNeedle').setAttribute('points','2,220 36,'+(220-vs*30).toFixed(1));
+  $('vsVal').textContent=(S.alt==null)?'---':sgn(Dsp.vs,1);
+
+  $('horizon').setAttribute('transform','rotate('+(-Dsp.roll).toFixed(2)+') translate(0 '+(Dsp.pitch*6).toFixed(2)+')');
+  $('rollTicks').setAttribute('transform','rotate('+(-Dsp.roll).toFixed(2)+')');
+  $('rollVal').textContent=sgn(Dsp.roll,0)+'°';
+  $('pitchVal').textContent=sgn(Dsp.pitch,0)+'°';
+
+  if(S.hdg!=null){drawHdg(S.hdg);$('hdgVal').textContent=('00'+Math.round(S.hdg)%360).slice(-3)+'°';}
+  else{drawHdg(0);$('hdgVal').textContent='---';}
+
+  setGauge(gRpm,(S.rpm==null)?null:Dsp.rpm,(S.rpm==null)?'---':(Dsp.rpm/1000).toFixed(1));
+  setGauge(gCool,(S.cool==null)?null:Dsp.cool,(S.cool==null)?'---':Math.round(Dsp.cool));
+  $('cThr').textContent=(S.thr==null)?'---':Math.round(S.thr);
+  $('cLoad').textContent=(S.load==null)?'---':Math.round(S.load);
+  $('cFuel').textContent=(S.fuel==null)?'---':S.fuel.toFixed(1);
+  $('cVolt').textContent=(S.volt==null)?'---':S.volt.toFixed(1);
+
+  var gh=Math.sqrt(Dsp.gl*Dsp.gl+Dsp.gt*Dsp.gt); if(gh>S.gmax)S.gmax=gh;
+  $('gLong').textContent=sgn(Dsp.gl,2)+'G';
+  $('gLat').textContent=sgn(Dsp.gt,2)+'G';
+  $('gVert').textContent=Dsp.gv.toFixed(2)+'G';
+  $('gMax').textContent=S.gmax.toFixed(2)+'G';
+  var gx=Dsp.gt, gy=-Dsp.gl, gm=Math.sqrt(gx*gx+gy*gy); if(gm>1){gx/=gm;gy/=gm;}
+  $('gDot').setAttribute('cx',(gx*66).toFixed(1)); $('gDot').setAttribute('cy',(gy*66).toFixed(1));
+
+  // annunciators
+  var on=[S.mil, S.cool!=null&&S.cool>105, S.rpm!=null&&S.rpm>6500, S.volt!=null&&S.volt>0&&S.volt<12, S.mode==='sensor'&&!gpsOK];
+  on.forEach(function(f,i){var r=$('an'+i+'r'),t=$('an'+i+'t');
+    r.setAttribute('fill',f?ANN[i][1]:'#111'); r.setAttribute('stroke',f?ANN[i][1]:'#333');
+    t.setAttribute('fill',f?'#000':'#444');});
+
+  // status row
+  function st(id,txt,ok){var e=$(id);e.textContent=txt;e.setAttribute('fill',ok?'#3cff3c':'#ff5a4d');}
+  if(S.mode==='idle'){}
+  else{
+    st('stSpd',gpsOK&&S.spd!=null?'SPD GPS':'SPD ---',gpsOK&&S.spd!=null);
+    st('stAlt',gpsOK&&S.alt!=null?'ALT GPS':'ALT ---',gpsOK&&S.alt!=null);
+    st('stAtt',imuOK?'ATT REF':'ATT ---',imuOK);
+    $('stMode').textContent=S.mode==='demo'?'DEMO':'SENSOR';
+    var o=$('stObd');o.textContent=S.obdOK?'OBD ON':'OBD ---';o.setAttribute('fill',S.obdOK?'#3cff3c':'#888');
+  }
+}
+
+/* ---------- toast ---------- */
+var toastT=0;
+function toast(m,ms){var t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(function(){t.style.display='none'},ms||6000);}
+
+/* ---------- demo ---------- */
+var demoT0=0,demoHdg=90,demoPrev=0;
+function demoTick(){
+  var t=(performance.now()-demoT0)/1000;
+  var spd=Math.max(0,70+45*Math.sin(t*0.35)+15*Math.sin(t*0.13));
+  var dv=(45*0.35*Math.cos(t*0.35)+15*0.13*Math.cos(t*0.13))/3.6/G0; // g
+  var yaw=12*Math.sin(t*0.2);
+  var dt=Math.min(0.1,t-demoPrev);demoPrev=t;
+  demoHdg=(demoHdg+yaw*dt+360)%360;
+  var lat=(spd/3.6)*(yaw*D2R)/G0;
+  S.spd=spd;S.hdg=demoHdg;S.gl=dv;S.gt=lat;S.gv=1+0.03*Math.sin(t*3.1);
+  S.roll=-lat*35;S.pitch=dv*18+3*Math.sin(t*0.17);
+  S.alt=38+25*Math.sin(t*0.05);S.vs=25*0.05*Math.cos(t*0.05);
+  var ratios=[70,42,29,21,17,14],g=spd<20?0:spd<40?1:spd<65?2:spd<90?3:spd<120?4:5;
+  S.rpm=Math.max(850,spd*ratios[g]);
+  S.cool=88+4*Math.sin(t*0.1);
+  S.thr=Math.max(0,Math.min(100,18+dv*120));
+  S.load=Math.max(0,Math.min(100,25+dv*150+spd/3));
+  S.fuel=1.2+S.rpm/1000*1.6+S.thr/20;
+  S.volt=14.1+0.1*Math.sin(t);
+  S.mil=false;
+}
+
+/* ---------- sensors ---------- */
+var calBasis=null,calSum=[0,0,0],calN=0,calStart=0,Gv=null,lastMotionT=0,gyroSeen=false;
+function norm(v){var l=Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2])||1;return [v[0]/l,v[1]/l,v[2]/l]}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
+function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+function startCal(){calBasis=null;calSum=[0,0,0];calN=0;calStart=performance.now();toast('영점 설정 중… 차를 세우고 폰을 고정하세요',1500);}
+function finishCal(){
+  var u=norm(calSum); // up in device frame
+  var back=[0,0,-1], k=dot(back,u);
+  var f=[back[0]-k*u[0],back[1]-k*u[1],back[2]-k*u[2]];
+  if(Math.sqrt(dot(f,f))<0.2){ f=[0,1,0]; k=dot(f,u); f=[f[0]-k*u[0],f[1]-k*u[1],f[2]-k*u[2]]; } // phone lying flat: use top edge as forward
+  f=norm(f);
+  var r=cross(f,u);
+  calBasis={u:u,f:f,r:r};
+  S.gmax=0;
+}
+function onMotion(e){
+  var a=e.accelerationIncludingGravity; if(!a||a.x==null)return;
+  var now=performance.now(); S.imuT=now;
+  var dt=lastMotionT?Math.min(0.1,Math.max(0.001,(now-lastMotionT)/1000)):0.02; lastMotionT=now;
+  var sg=IOS?-1:1;
+  var aa=[a.x*sg,a.y*sg,a.z*sg];
+  var mag=Math.sqrt(dot(aa,aa)); if(mag<1)return;
+  var am=[aa[0]/mag,aa[1]/mag,aa[2]/mag];
+  if(!Gv)Gv=am.slice();
+  var rr=e.rotationRate;
+  if(rr&&rr.alpha!=null){ // gyro predict
+    gyroSeen=true;
+    var wx=rr.beta*D2R,wy=rr.gamma*D2R,wz=rr.alpha*D2R;
+    var cx=[wy*Gv[2]-wz*Gv[1], wz*Gv[0]-wx*Gv[2], wx*Gv[1]-wy*Gv[0]];
+    Gv=norm([Gv[0]-cx[0]*dt,Gv[1]-cx[1]*dt,Gv[2]-cx[2]*dt]);
+  }
+  var tau=gyroSeen?4:0.8, kk=dt/tau;
+  if(Math.abs(mag-G0)>2.5)kk*=0.1;
+  if(!calBasis&&performance.now()-calStart<1200)kk=Math.max(kk,0.2); // converge quickly during calibration
+  Gv=norm([Gv[0]*(1-kk)+am[0]*kk,Gv[1]*(1-kk)+am[1]*kk,Gv[2]*(1-kk)+am[2]*kk]);
+
+  if(!calBasis){
+    calSum[0]+=Gv[0];calSum[1]+=Gv[1];calSum[2]+=Gv[2];calN++;
+    if(performance.now()-calStart>=1200&&calN>5){finishCal();}
+    return;
+  }
+  var lin=[aa[0]-G0*Gv[0],aa[1]-G0*Gv[1],aa[2]-G0*Gv[2]];
+  S.gl=dot(lin,calBasis.f)/G0;
+  S.gt=dot(lin,calBasis.r)/G0;
+  S.gv=dot(aa,Gv)/G0;
+  var ar=dot(Gv,calBasis.r),af=dot(Gv,calBasis.f),au=dot(Gv,calBasis.u);
+  S.roll=Math.atan2(-ar,au)*R2D;
+  S.pitch=Math.atan2(-af,au)*R2D;
+}
+function onPos(p){
+  var c=p.coords,t=p.timestamp/1000; S.gpsT=performance.now();
+  if(c.speed!=null&&!isNaN(c.speed)){S.spd=c.speed*3.6;}
+  if(c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)*3.6>4){S.hdg=c.heading;}
+  if(c.altitude!=null&&!isNaN(c.altitude)){
+    if(onPos.altF==null){onPos.altF=c.altitude;}
+    else{var dt=Math.max(0.2,t-onPos.altT),prev=onPos.altF;
+      onPos.altF+=(c.altitude-onPos.altF)*0.35;
+      S.vs+=(((onPos.altF-prev)/dt)-S.vs)*0.25;}
+    onPos.altT=t;S.alt=onPos.altF;
+  }
+}
+function onPosErr(err){
+  var m={1:'GPS 권한이 거부/차단되었습니다. Claude 뷰어 안에서는 차단되므로 브라우저(HTTPS)에서 직접 열어주세요.',2:'위치를 가져올 수 없습니다.',3:'GPS 신호 시간 초과'}[err.code]||'GPS 오류';
+  toast(m,9000);
+}
+var wl=null;
+function wake(){try{if(navigator.wakeLock){navigator.wakeLock.request('screen').then(function(l){wl=l}).catch(function(){})}}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&S.mode!=='idle')wake()});
+
+function startSensor(){
+  S.mode='sensor';$('start').style.display='none';
+  S.spd=null;S.alt=null;S.hdg=null;S.vs=0;
+  startCal();wake();
+  var go=function(){window.addEventListener('devicemotion',onMotion);};
+  try{
+    if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+      DeviceMotionEvent.requestPermission().then(function(r){if(r==='granted')go();else toast('모션 센서 권한이 거부되었습니다.',8000)}).catch(function(){toast('모션 센서 권한 오류',8000)});
+    }else go();
+  }catch(e){toast('모션 센서를 사용할 수 없습니다.',8000)}
+  try{
+    if(!navigator.geolocation)throw new Error('nogeo');
+    navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+  }catch(e){toast('이 환경에서는 GPS를 쓸 수 없습니다.',8000)}
+  setTimeout(function(){if(!S.imuT)toast('가속도/자이로 신호가 없습니다. (뷰어 내부에서는 차단됨 — 브라우저에서 직접 여세요)',9000)},3000);
+}
+function startDemo(){S.mode='demo';$('start').style.display='none';demoT0=performance.now();demoPrev=0;S.maxSpd=0;S.gmax=0;toast('데모 모드: 가상 주행 데이터입니다.',3000);}
+
+/* ---------- OBD-II over Web Bluetooth (ELM327 BLE) ---------- */
+var obd={dev:null,wr:null,buf:'',pending:null,run:false};
+function obdSend(cmd){return new Promise(function(res,rej){
+  obd.buf='';var to=setTimeout(function(){obd.pending=null;rej(new Error('timeout'))},3000);
+  obd.pending=function(txt){clearTimeout(to);obd.pending=null;res(txt)};
+  var data=new TextEncoder().encode(cmd+'\r'),chain=Promise.resolve();
+  for(var i=0;i<data.length;i+=20){(function(ch){chain=chain.then(function(){
+    return (obd.wr.writeValueWithoutResponse&&obd.wr.properties.writeWithoutResponse)?obd.wr.writeValueWithoutResponse(ch):obd.wr.writeValue(ch)})})(data.slice(i,i+20));}
+  chain.catch(function(e){clearTimeout(to);rej(e)});
+});}
+function obdHex(txt,pid){var h=txt.replace(/[^0-9A-Fa-f]/g,'').toUpperCase();var i=h.indexOf('41'+pid);if(i<0)return null;
+  var d=h.slice(i+4),b=[];for(var k=0;k+1<d.length;k+=2)b.push(parseInt(d.substr(k,2),16));return b;}
+async function obdLoop(){
+  var pids=['0C','05','11','04','5E','42','01'];
+  while(obd.run){
+    for(var i=0;i<pids.length&&obd.run;i++){
+      var pid=pids[i];
+      try{
+        var txt=await obdSend('01'+pid),b=obdHex(txt,pid); if(!b||!b.length)continue;
+        if(pid==='0C'&&b.length>=2)S.rpm=(b[0]*256+b[1])/4;
+        else if(pid==='05')S.cool=b[0]-40;
+        else if(pid==='11')S.thr=b[0]*100/255;
+        else if(pid==='04')S.load=b[0]*100/255;
+        else if(pid==='5E'&&b.length>=2)S.fuel=(b[0]*256+b[1])/20;
+        else if(pid==='42'&&b.length>=2)S.volt=(b[0]*256+b[1])/1000;
+        else if(pid==='01')S.mil=!!(b[0]&0x80);
+      }catch(e){}
+    }
+  }
+}
+async function obdConnect(){
+  if(!navigator.bluetooth){toast('이 브라우저는 Web Bluetooth를 지원하지 않습니다. (안드로이드 크롬 + BLE 방식 ELM327 필요)',9000);return;}
+  try{
+    var dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xfff0,0xffe0,0x18f0,0xffb0,0xae00,'e7810a71-73ae-499d-8c15-faa9aef0c3f2']});
+    toast('OBD 연결 중…',4000);
+    var srv=await dev.gatt.connect(),svcs=await srv.getPrimaryServices(),wr=null,nt=null;
+    for(var i=0;i<svcs.length;i++){var cs=await svcs[i].getCharacteristics();
+      for(var j=0;j<cs.length;j++){var p=cs[j].properties;
+        if(!nt&&p.notify)nt=cs[j]; if(!wr&&(p.write||p.writeWithoutResponse))wr=cs[j];}}
+    if(!nt||!wr){toast('호환되는 OBD 특성(characteristic)을 찾지 못했습니다.',8000);return;}
+    obd.dev=dev;obd.wr=wr;
+    await nt.startNotifications();
+    nt.addEventListener('characteristicvaluechanged',function(ev){
+      obd.buf+=new TextDecoder().decode(ev.target.value);
+      if(obd.buf.indexOf('>')>=0&&obd.pending)obd.pending(obd.buf);});
+    dev.addEventListener('gattserverdisconnected',function(){obd.run=false;S.obdOK=false;S.rpm=S.cool=S.thr=S.load=S.fuel=S.volt=null;toast('OBD 연결이 끊어졌습니다.',5000)});
+    var init=['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0'];
+    for(var k=0;k<init.length;k++){try{await obdSend(init[k])}catch(e){}}
+    S.obdOK=true;obd.run=true;toast('OBD 연결됨',2500);obdLoop();
+  }catch(e){ if(e&&e.name!=='NotFoundError')toast('OBD 연결 실패: '+(e.message||e),8000); }
+}
+
+/* ---------- UI ---------- */
+$('bSensor').onclick=startSensor;
+$('bDemo').onclick=startDemo;
+$('bCal').onclick=function(){if(S.mode==='sensor'){Gv=null;startCal();}else toast('센서 모드에서만 사용할 수 있습니다.',2500)};
+$('bGrst').onclick=function(){S.gmax=0;S.maxSpd=0};
+$('bObd').onclick=obdConnect;
+$('bFull').onclick=function(){try{var el=document.documentElement;if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen&&el.requestFullscreen().catch(function(){toast('전체화면이 차단되었습니다.',2500)})}catch(e){}};
+$('bMode').onclick=function(){S.mode='idle';$('start').style.display='flex';};
+
+var last=0;
+function loop(ts){requestAnimationFrame(loop);
+  if(ts-last<33)return;last=ts;
+  if(S.mode==='demo')demoTick();
+  render();}
+requestAnimationFrame(loop);
+render();
+})();
+</script>
+</body>
+</html>
